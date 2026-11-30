@@ -356,7 +356,7 @@ credentials because a tool call is recorded in the conversation.
 
 ### `/indexing-config` — slash command
 
-Registered as a server command, so the host lists it in every client. Whether typing it *runs* it depends on the client: the terminal TUI and the Desktop app submit the line to the model instead of dispatching the command, so there it does nothing. To read the configuration from those, ask the assistant — it calls `indexing_config`, which returns the same report — or, in Desktop, open the plugin's settings page. The subcommands below apply wherever the command is dispatched.
+Registered as a server command and, for the terminal TUI, as a native slash command that executes `show`, `set`, `test` and `import` locally through the server RPC. In the Desktop app the line may be submitted to the model instead of dispatched; there, ask the assistant (it calls `indexing_config`) or open the plugin's settings page. The subcommands below apply wherever the command is dispatched.
 
 | Subcommand | Purpose |
 | --- | --- |

@@ -31,6 +31,7 @@ import { describeRow, forgetWorkspaceFlow, type WorkspacesRpc } from "./tui/work
 import { pagePalette } from "./tui/page-style.ts"
 import type { FooterHandle, FooterState } from "./tui/footer-view.ts"
 import { describeError } from "./src/errors.ts"
+import { COMMAND_USAGE, parseIndexingCommand } from "./src/settings-commands.ts"
 import { getDefaultModelId, isLiveTested, listModelIds } from "./src/registry.ts"
 import { LANCEDB_VERSION } from "./src/lancedb-support.ts"
 import type { EmbedderProvider } from "./src/types.ts"
@@ -52,6 +53,13 @@ const CUSTOM_MODEL = "\u0000custom-model"
 type RpcClient = {
   "settings.get": (input: Record<string, never>) => Promise<{ settings: SettingsView; version?: string }>
   "settings.set": (input: { patch: Record<string, unknown> }) => Promise<{ settings: SettingsView }>
+  "settings.apply": (input: { key: string; value: string }) => Promise<{
+    ok: boolean
+    error?: string
+    display?: string
+    settings?: SettingsView
+    version?: string
+  }>
   "settings.test": (input: {
     target: "qdrant" | "lancedb" | "provider" | "kilo"
     directory?: string
@@ -749,6 +757,64 @@ const plugin = {
           bind: false,
           enabled: () => true,
           run: () => openSettingsPage(),
+        },
+        {
+          id: "opencode.indexing.config",
+          title: "Indexing: configuration command",
+          description: "Run /indexing-config from the TUI (show, set, test, import)",
+          group: "Indexing",
+          palette: true,
+          slash: { name: "indexing-config", arguments: true },
+          bind: false,
+          enabled: () => true,
+          run: async (input) => {
+            const parsed = parseIndexingCommand(input ?? "")
+            try {
+              switch (parsed.action) {
+                case "help":
+                  toast(COMMAND_USAGE, "info")
+                  return
+                case "error":
+                  toast(parsed.message, "error")
+                  return
+                case "show":
+                  await openSettingsPage()
+                  return
+                case "set": {
+                  if (!parsed.hasValue) {
+                    // The view does not carry a full IndexingSettings, so the
+                    // page (which asks the server for the report) is the honest
+                    // way to show a value without duplicating the schema here.
+                    await openSettingsPage()
+                    return
+                  }
+                  const applied = await rpc()["settings.apply"]({ key: parsed.key, value: parsed.rawValue })
+                  if (!applied.ok) {
+                    toast(applied.error ?? "The setting was refused", "error")
+                    return
+                  }
+                  toast(`${parsed.key} = ${applied.display ?? "saved"}`, "success")
+                  return
+                }
+                case "test": {
+                  if (parsed.target === "all") {
+                    await runTests()
+                    return
+                  }
+                  const result = await rpc()["settings.test"]({
+                    target: parsed.target as "qdrant" | "lancedb" | "provider" | "kilo",
+                  })
+                  toast(`${parsed.target}: ${result.message}`, result.ok ? "success" : "error")
+                  return
+                }
+                case "import":
+                  reportRun(await rpc()["index.import"]({ source: parsed.source }))
+                  return
+              }
+            } catch (error) {
+              fail(error)
+            }
+          },
         },
         {
           id: "opencode.indexing.dialogs",

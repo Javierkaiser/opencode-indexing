@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1] - 2026-11-30
+
+### Fixed
+
+- **`/indexing-config` now runs inside the TUI.** It was a server command only,
+  so the TUI submitted it to the model instead of dispatching it. The TUI now
+  registers its own slash command with arguments and executes `show`, `set`,
+  `test` and `import` through the server RPC, including the local toast.
+- **Changing the embedding provider clears the dimension too.** Leaving the old
+  dimension in `indexing.json` could pair the new provider's default model with
+  the previous model's vector size (for example, the bundled 128d local model
+  with a stale 256d setting). The next build now resolves the new provider's
+  default dimension unless one is set explicitly.
+
 ## [0.15.0] - 2026-11-30
 
 ### Added
@@ -958,7 +972,8 @@ First public release.
 - Cross-platform installer (`install.mjs`, plus `install.sh` / `install.ps1`
   wrappers).
 
-[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.15.1
 [0.15.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.15.0
 [0.14.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.14.0
 [0.13.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.13.0

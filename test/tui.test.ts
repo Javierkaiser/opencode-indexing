@@ -64,10 +64,10 @@ type Command = {
   id?: string
   title?: string
   palette?: boolean
-  slash?: { name: string }
+  slash?: { name: string; arguments?: boolean }
   bind?: false | string
   enabled?: boolean | (() => boolean)
-  run?: () => void | false | Promise<void>
+  run?: (input?: string) => void | false | Promise<void>
 }
 
 type CommandLayer = {
@@ -174,6 +174,10 @@ function makeHarness(options: HarnessOptions = {}) {
     "settings.set": async (input: { patch: Record<string, unknown> }) => {
       calls.push({ method: "settings.set", input })
       return { settings }
+    },
+    "settings.apply": async (input: { key: string; value: string }) => {
+      calls.push({ method: "settings.apply", input })
+      return { ok: true, display: input.value, settings }
     },
     "settings.test": async (input: { target: string }) => {
       calls.push({ method: "settings.test", input })
@@ -490,6 +494,22 @@ describe("tui plugin", () => {
 
     // Discovery only: no key bindings, so the layer never shadows a host binding.
     assert.deepEqual(layer.bindings, undefined)
+  })
+
+  test("/indexing-config runs in the TUI instead of being sent to the model", async () => {
+    const harness = await setupPlugin()
+    const command = harness.getLayer().commands.find((item) => item.id === "opencode.indexing.config")
+    assert.ok(command, "the TUI must expose /indexing-config")
+    assert.equal(command.slash?.name, "indexing-config")
+    assert.equal(command.slash?.arguments, true, "the command receives its arguments")
+    assert.equal(command.palette, true)
+
+    await command.run?.("set provider=local")
+    assertCalledWith(harness, "settings.apply", { key: "provider", value: "local" })
+    assert.ok(
+      harness.toasts.some((toast) => toast.variant === "success" && toast.message.includes("provider = local")),
+      "the TUI must confirm the change locally",
+    )
   })
 
   test("page navigation commands are bound but inert while the page is closed", async () => {

@@ -109,7 +109,7 @@ describe("applySettingValue", () => {
     const provider = applySettingValue("provider", "openai")
     assert.equal(provider.ok, true)
     if (provider.ok) {
-      assert.deepEqual(provider.patch, { provider: "openai", model: "" })
+      assert.deepEqual(provider.patch, { provider: "openai", model: "", dimension: null })
     }
   })
 
@@ -119,7 +119,10 @@ describe("applySettingValue", () => {
     // outranks the provider default in the resolution chain.
     const patch = applySettingValue("provider", "voyage")
     assert.equal(patch.ok, true)
-    if (patch.ok) assert.equal((patch.patch as { model?: string }).model, "")
+    if (patch.ok) {
+      assert.equal((patch.patch as { model?: string }).model, "")
+      assert.equal((patch.patch as { dimension?: null }).dimension, null)
+    }
   })
 
   test("integers and scores with bounds", () => {

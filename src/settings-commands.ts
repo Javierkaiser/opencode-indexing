@@ -187,12 +187,12 @@ const KEY_SPECS: Record<string, KeySpec> = {
     description: "Embedding provider",
     toPatch: (value) => {
       const provider = value as (typeof PROVIDERS)[number]
-      // Clear the model so the new provider's default applies. Model ids are
-      // namespaced per provider, so keeping the old one is never right: it
-      // turned a switch to Voyage into `voyage` + `codestral-embed-2505`. The
-      // previous code claimed to do this and returned only the provider, which
-      // left the stale model in the file and outranked the default.
-      return { provider: provider as SettingsFile["provider"], model: "" }
+      // Clear the model and the dimension so the new provider's default
+      // applies. Model ids and dimensions are namespaced per provider, so
+      // keeping the old ones is never right: it turned a switch to Voyage into
+      // `voyage` + `codestral-embed-2505`, and a switch to the local default
+      // kept a stale 256d dimension next to the 128d bundled model.
+      return { provider: provider as SettingsFile["provider"], model: "", dimension: null }
     },
     display: (settings) => settings.provider,
   },
