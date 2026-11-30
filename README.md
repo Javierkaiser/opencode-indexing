@@ -317,6 +317,7 @@ main checkout, and the plugin looks for the mirrored baseline there too.
 | --- | --- |
 | `indexing_search` | Semantic search across Kilo's live index (Qdrant or LanceDB, baseline + delta) and the own index. `{ query, path? }`. Ends with a one-line index status |
 | `indexing_status` | Backends, Kilo sources available for import, both indexes, freshness, recommendation |
+| `indexing_stats` | Local usage counters for semantic search: calls, zero results, errors, stale-index calls, p50/p95 latency, last call. No queries or code stored |
 | `indexing_config` | Effective configuration: backend, provider/model, credentials (masked), search and behavior settings, settings file, Kilo sources. Read-only |
 | `indexing_config_set` | Change one setting and persist it. `{ key, value }`. Refuses credentials |
 | `indexing_refresh` | Incremental update of the own index (new/changed/deleted files only) |
@@ -324,7 +325,13 @@ main checkout, and the plugin looks for the mirrored baseline there too.
 | `indexing_import` | Import a specific Kilo source without re-embedding. `{ source?, rebuild? }`; `rebuild` drops the own index first |
 
 If Kilo is installed, its own `semantic_search` tool may be registered in the
-same session. `semantic_search` searches Kilo's index only; `indexing_search`
+Results are ranked by meaning plus a bounded lexical overlap signal, so a query
+that contains an identifier or a file name is not buried by a slightly higher
+vector hit. `indexing_stats` reports how often searches are used and how often
+they return nothing, which is what tells you whether a weak embedding model or a
+stale index is the problem.
+
+`semantic_search` searches Kilo's index only; `indexing_search`
 searches Kilo's index and the own one and merges the results. Use
 `indexing_search` for the combined view — it is also the one that keeps working
 when Kilo is absent, disabled or stale.
@@ -358,6 +365,15 @@ Registered as a server command, so the host lists it in every client. Whether ty
 | `/indexing-config test [target]` | Test connectivity: `qdrant`, `lancedb`, `provider`, `kilo` |
 | `/indexing-config import [source]` | Import vectors from a Kilo source without re-embedding |
 | `/indexing-config help` | List keys and subcommands |
+
+### `/indexing-search` and `/indexing-stats`
+
+Registered as server commands like `/indexing-config`, so they appear in every
+client that dispatches commands. `/indexing-search <query>` runs the same search
+tool the assistant uses — auto-refresh, hybrid ranking, Kilo and own index — and
+posts the result as a synthetic message. `/indexing-stats` prints the local usage
+counters for the current workspace. Use them when you want to search yourself
+instead of leaving the choice of tool to the model.
 
 Settable keys (case-insensitive):
 

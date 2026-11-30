@@ -42,6 +42,11 @@ dropped. When the same chunk exists in both, the own index wins.
 - `indexing_status` reports points, completion, freshness and the recommended
   next action. `indexing_refresh` updates incrementally; `indexing_build`
   rebuilds.
+- `indexing_stats` shows local usage, zero-result and latency counters. A high
+  zero-result rate usually points at a stale index or an embedding model that is
+  too weak for the vocabulary of the workspace.
+- `/indexing-search <query>` runs the same search from the chat when you want to
+  inspect results yourself; `/indexing-stats` prints the counters.
 - Pausing indexing stops writes and refreshes, not reads: `indexing_search`
   still works while paused.
 - With `searchKilo: false`, only the own index is searched. The tool says so

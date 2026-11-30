@@ -571,3 +571,39 @@ test("a Kilo source is embedded with Kilo's key when the plugin has none", async
   assert.deepEqual(outcome.errors, [])
   assert.equal(outcome.meta.kilo.sources?.[0]?.kind, "qdrant")
 })
+
+test("the lexical signal promotes an identifier hit the vector order buried", async () => {
+  const profile: EmbeddingProfile = { provider: "mistral", modelId: "codestral-embed-2505", dimension: 1536 }
+  const hits: QueryHit[] = [
+    {
+      id: "a",
+      score: 0.91,
+      payload: { filePath: "src/auth/login.ts", fileHash: "a", codeChunk: "export function login() {}", startLine: 1, endLine: 1 },
+    },
+    {
+      id: "b",
+      score: 0.82,
+      payload: {
+        filePath: "src/git/diff.ts",
+        fileHash: "b",
+        codeChunk: "export function parseUnifiedDiff(input: string) {}",
+        startLine: 1,
+        endLine: 1,
+      },
+    },
+  ]
+  const outcome = await searchCode(
+    {
+      qdrant: emptyQdrant,
+      kv: memoryKv(),
+      root: "D:\\Projects\\hybrid",
+      settings: settings({ credentials: { mistralApiKey: "test" }, fileExtensions: [".ts"] }),
+      ownStore: fakeOwnStore(profile, 2, hits),
+    },
+    "parseUnifiedDiff",
+  )
+
+  assert.equal(outcome.hits[0]?.filePath, "src/git/diff.ts")
+  assert.ok((outcome.hits[0]?.lexicalScore ?? 0) > 0)
+  assert.equal(outcome.hits[0]?.vectorScore, 0.82)
+})

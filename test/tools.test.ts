@@ -4,10 +4,13 @@ import { beforeEach, describe, test } from "node:test"
 import {
   AUTO_REFRESH_INTERVAL_MS,
   claimAutoRefreshSlot,
+  createTools,
   invalidateAutoRefresh,
   releaseAutoRefreshSlot,
   sourceLine,
 } from "../src/tools.ts"
+import { createMemoryStorage } from "../src/storage.ts"
+import { recordSearch } from "../src/search-stats.ts"
 import type { EmbeddingProfile } from "../src/types.ts"
 
 /**
@@ -100,5 +103,28 @@ describe("auto-refresh throttle", () => {
       "the interval starts when the refresh finishes",
     )
     assert.equal(claimAutoRefreshSlot(ROOT, AUTO_REFRESH_INTERVAL_MS * 4 + 1), true, "and then it checks again")
+  })
+})
+
+describe("indexing stats tool", () => {
+  test("reports an empty counter set, then the recorded calls", async () => {
+    const kv = createMemoryStorage()
+    const tools = createTools({
+      kv,
+      root: ROOT,
+      getSettings: () => ({}) as never,
+    })
+    const stats = tools.find((tool) => tool.name === "stats")!
+    assert.ok(stats, "the stats tool must be registered")
+
+    const empty = await stats.execute({}, { directory: ROOT })
+    assert.match(empty.output, /No semantic searches recorded/)
+
+    await recordSearch(kv, ROOT, { durationMs: 42, results: 3 })
+    await recordSearch(kv, ROOT, { durationMs: 8, results: 0 })
+    const filled = await stats.execute({}, { directory: ROOT })
+    assert.match(filled.output, /Calls: 2/)
+    assert.match(filled.output, /zero results: 1/)
+    assert.match(filled.output, /p50 8 ms|p50 25 ms/)
   })
 })

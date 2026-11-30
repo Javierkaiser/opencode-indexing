@@ -201,6 +201,12 @@ export interface SearchHit {
   codeChunk: string
   fileHash?: string
   source: "kilo" | "own"
+  /** Original vector score, before the lexical rerank. */
+  vectorScore?: number
+  /** Lexical overlap signal, 0..1. Absent when the query had no usable terms. */
+  lexicalScore?: number
+  /** Query terms the result matched, useful when explaining a ranking. */
+  matchedTerms?: string[]
 }
 
 export interface StoreInfo {

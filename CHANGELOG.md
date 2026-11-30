@@ -5,6 +5,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-11-30
+
+### Changed
+
+- **Search results are reranked by meaning plus term overlap.** The vector
+  candidates keep their recall, then identifiers, file names and error-ish terms
+  lift the hits that would otherwise be buried by a slightly higher but generic
+  vector score. Queries with only stopwords keep the original vector order. On
+  the repository's 30-query benchmark, MRR moved from 0.489 to 0.500 and nDCG@10
+  from 0.624 to 0.633 against the same index.
+- **A search says when its index may be stale.** The inline refresh now reports
+  whether it refreshed, skipped because too many files changed, or could not
+  check; the line travels with both empty and non-empty results.
+- **Usage counters are local and query-free.** `indexing_stats` reports calls,
+  zero results, errors, stale-index calls and p50/p95 latency per workspace.
+  `indexing_status` carries a one-line summary once searches exist.
+
+### Added
+
+- **`/indexing-search <query>` and `/indexing-stats` server commands** reuse the
+  search tool, so the user can search without relying on the model to choose it.
+- **`indexing_stats` is part of the installer's read-only permission set**, and
+  the README/skill document the counters and the command shortcuts.
+
 ## [0.13.0] - 2026-11-24
 
 ### Changed
@@ -913,7 +937,8 @@ First public release.
 - Cross-platform installer (`install.mjs`, plus `install.sh` / `install.ps1`
   wrappers).
 
-[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.14.0
 [0.13.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.13.0
 [0.12.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.12.0
 [0.11.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.11.0

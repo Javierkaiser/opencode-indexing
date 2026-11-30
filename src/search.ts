@@ -4,6 +4,7 @@ import * as path from "node:path"
 
 import { createEmbedder } from "./embedder.ts"
 import { searchLanceDbAt } from "./lancedb-store.ts"
+import { rerankScore } from "./rerank.ts"
 import { discoverKiloSources, selectKiloSources, type KiloSourceInfo } from "./import.ts"
 import { searchKiloCollection } from "./kilo-store.ts"
 import { createKiloQdrant, createOwnStore } from "./store-factory.ts"
@@ -151,6 +152,7 @@ function toSearchHit(hit: QueryHit, source: "kilo" | "own"): SearchHit | undefin
     codeChunk: String(payload.codeChunk),
     fileHash: typeof payload.fileHash === "string" ? payload.fileHash : undefined,
     source,
+    vectorScore: hit.score,
   }
 }
 
@@ -279,6 +281,9 @@ export async function searchCode(deps: SearchDeps, query: string, pathPrefix?: s
   const { root, settings } = deps
   const errors: string[] = []
   const limit = Math.max(1, Math.min(overrideLimit ?? settings.searchMaxResults, 200))
+  // Reranking can promote a hit the vector store ranked below the output cut,
+  // so fetch a wider candidate set and trim after the lexical signal is applied.
+  const candidateLimit = Math.min(limit * 4, 200)
 
   const ownStore = deps.ownStore ?? createOwnStore(settings, root)
   const searchKilo = settings.searchKilo !== false
@@ -435,7 +440,7 @@ export async function searchCode(deps: SearchDeps, query: string, pathPrefix?: s
     const baseline = sources.find((source) => source.role === "baseline")
     if (!delta && !baseline) {
       const only = sources[0]!
-      const hits = await expandHits(limit, (requested) => searchSource(only, requested), allowed)
+      const hits = await expandHits(candidateLimit, (requested) => searchSource(only, requested), allowed)
       return hits.map((hit) => toSearchHit(hit, "kilo")).filter((hit): hit is SearchHit => hit !== undefined)
     }
 
@@ -443,13 +448,13 @@ export async function searchCode(deps: SearchDeps, query: string, pathPrefix?: s
     const [baselineHits, deltaHits] = await Promise.all([
       baseline
         ? expandHits(
-            limit,
+            candidateLimit,
             (requested) => searchSource(baseline, requested),
             async (hit) => allowed(hit) && (await baselineHitValid(root, hit, checks)),
           )
         : Promise.resolve([]),
       delta
-        ? expandHits(limit, (requested) => searchSource(delta, requested), allowed)
+        ? expandHits(candidateLimit, (requested) => searchSource(delta, requested), allowed)
         : Promise.resolve([]),
     ])
 
@@ -478,7 +483,7 @@ export async function searchCode(deps: SearchDeps, query: string, pathPrefix?: s
       vector,
       pathPrefix,
       minScore: threshold,
-      maxResults: limit,
+      maxResults: candidateLimit,
       hnswEf: 128,
     })
     return hits.map((hit) => toSearchHit(hit, "own")).filter((hit): hit is SearchHit => hit !== undefined)
@@ -497,7 +502,23 @@ export async function searchCode(deps: SearchDeps, query: string, pathPrefix?: s
   for (const hit of kiloResults) merged.set(keyOf(hit), hit)
   for (const hit of ownResults) merged.set(keyOf(hit), hit) // own always overrides on overlap
 
-  let hits = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, limit)
+  let hits: SearchHit[] = [...merged.values()]
+    .map((hit) => {
+      const ranked = rerankScore(query, {
+        filePath: hit.filePath,
+        codeChunk: hit.codeChunk,
+        vectorScore: hit.vectorScore ?? hit.score,
+      })
+      return {
+        ...hit,
+        score: ranked.score,
+        vectorScore: ranked.vectorScore,
+        lexicalScore: ranked.lexicalScore,
+        matchedTerms: ranked.matchedTerms,
+      }
+    })
+    .sort((a, b) => b.score - a.score || (b.vectorScore ?? 0) - (a.vectorScore ?? 0))
+    .slice(0, limit)
 
   // Ghost filtering: only when Kilo may contain files our own index already knows were deleted.
   if (sources.length > 0 && ownInfo?.exists) {

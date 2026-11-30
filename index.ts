@@ -769,6 +769,53 @@ class ForgetRefusedError extends Error {}
             }
           },
         } as never)
+
+        editor.add({
+          name: "indexing-search",
+          description: "Search the semantic code index (own + Kilo) with a natural-language query",
+          execute: async (invocation: { sessionID: string; prompt?: { text?: string } }) => {
+            const sessionID = invocation.sessionID
+            const query = (invocation.prompt?.text ?? "").trim()
+            const reply = async (text: string): Promise<void> => {
+              await ctx.session.synthetic({ sessionID, text } as never)
+            }
+            if (!query) {
+              await reply("Usage: `/indexing-search <what the code does>` — describe the behavior, not an exact symbol.")
+              return
+            }
+            const workspace = (await sessionDirectory(sessionID)) ?? root
+            const search = tools.find((tool) => tool.name === "search")
+            try {
+              if (!search) throw new Error("the semantic search tool is not registered")
+              // Reuse the tool, not a copy: command and tool must share the
+              // same auto-refresh, rerank, stats and output contract.
+              const result = await search.execute({ query }, { directory: workspace } as never)
+              await reply(result.output)
+            } catch (error) {
+              await reply(`Search failed: ${describeError(error)}`)
+            }
+          },
+        } as never)
+
+        editor.add({
+          name: "indexing-stats",
+          description: "Show local usage, zero-result and latency counters for semantic search",
+          execute: async (invocation: { sessionID: string }) => {
+            const sessionID = invocation.sessionID
+            const workspace = (await sessionDirectory(sessionID)) ?? root
+            const stats = tools.find((tool) => tool.name === "stats")
+            const reply = async (text: string): Promise<void> => {
+              await ctx.session.synthetic({ sessionID, text } as never)
+            }
+            try {
+              if (!stats) throw new Error("the stats tool is not registered")
+              const result = await stats.execute({}, { directory: workspace } as never)
+              await reply(result.output)
+            } catch (error) {
+              await reply(`Stats failed: ${describeError(error)}`)
+            }
+          },
+        } as never)
       })
 
       // Reading the registry already sees the command; this is for clients.

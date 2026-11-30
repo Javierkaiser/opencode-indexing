@@ -7,6 +7,7 @@ import { readKiloConfig } from "./kilo-config.ts"
 import { emptyManifest, loadManifest, saveManifest } from "./manifest.ts"
 import { planKiloImport, seedImportedManifest, type KiloImportPlan } from "./indexer.ts"
 import { createKiloQdrant, createOwnStore, createSettingsQdrant } from "./store-factory.ts"
+import { formatSearchStats, readSearchStats, recordSearch, summarizeSearchStats } from "./search-stats.ts"
 import { assessScope } from "./scope.ts"
 import { codegraphStatusLine, indexWithCodegraph, type CodegraphOutcome } from "./codegraph.ts"
 import { describeError } from "./errors.ts"
@@ -89,6 +90,12 @@ Shows:
 - Freshness: number of workspace files that were never indexed, possibly changed, or deleted since the last run.
 - The codegraph companion's state for this folder, when that setting is on: whether it is indexed, and that the next build will sync it.
 - A recommended next action (import/build/refresh).`
+
+const STATS_DESCRIPTION = `Show local usage counters for the semantic search tool in this workspace.
+
+Includes calls, zero-result calls, errors, stale-index calls, p50/p95 latency and the last call time. Counters are stored only in the plugin's local KV store; queries and code are not recorded.
+
+Use this to decide whether semantic search is earning its keep, or after a run of searches to see whether empty/error rates point at a model, freshness or configuration problem.`
 
 const REFRESH_DESCRIPTION = `Incrementally update the plugin's own code index for this workspace.
 
@@ -185,16 +192,37 @@ export function createTools(deps: ToolDeps): ToolDefinition[] {
 
         // Auto-refresh (M6): when enabled, refresh inline if the delta is small.
         // Skipped while indexing is paused, otherwise a search would keep writing.
+        let refresh: AutoRefreshOutcome | undefined
         if (settings.autoRefresh && settings.enabled !== false) {
           try {
-            await maybeAutoRefresh(root, deps, settings, qdrant)
-          } catch {
-            // Auto-refresh failures never block the search.
+            refresh = await maybeAutoRefresh(root, deps, settings, qdrant)
+          } catch (error) {
+            // Auto-refresh failures never block the search, but they do make
+            // the freshness of the result unknown.
+            refresh = { status: "error", message: describeError(error) }
           }
         }
 
-        const outcome = await searchCode({ qdrant, kv: deps.kv, root, settings }, query, pathPrefix)
+        const searchStarted = Date.now()
+        let outcome
+        try {
+          outcome = await searchCode({ qdrant, kv: deps.kv, root, settings }, query, pathPrefix)
+        } catch (error) {
+          await recordSearch(deps.kv, root, {
+            durationMs: Date.now() - searchStarted,
+            results: 0,
+            error: true,
+            stale: refresh?.status === "skipped" || refresh?.status === "error",
+          })
+          throw error
+        }
         const { hits, meta, errors } = outcome
+        const fresh = freshnessLine(refresh)
+        await recordSearch(deps.kv, root, {
+          durationMs: Date.now() - searchStarted,
+          results: hits.length,
+          stale: refresh?.status === "skipped" || refresh?.status === "error",
+        })
         if (hits.length === 0) {
           const lines: string[] = [`No results for "${query}" in ${meta.root}.`]
           // "Not searched" and "searched, not found" read the same in `collection`
@@ -209,8 +237,12 @@ export function createTools(deps: ToolDeps): ToolDefinition[] {
             : `Own index (${meta.own.kind}): ${meta.own.points ?? "?"} points, ${meta.own.complete ? "complete" : "INCOMPLETE"}.`
           lines.push(kiloState, ownState)
           lines.push("Empty results are not proof that no matching code exists; only indexed files are searchable.")
+          if (fresh) lines.push(fresh)
           if (errors.length > 0) lines.push(`Errors: ${errors.join("; ")}`)
-          return { output: lines.join("\n"), metadata: { root: meta.root, results: [], state: { kilo: meta.kilo, own: meta.own } } }
+          return {
+            output: lines.join("\n"),
+            metadata: { root: meta.root, results: [], state: { kilo: meta.kilo, own: meta.own }, freshness: refresh },
+          }
         }
         const header = `Found ${hits.length} result${hits.length === 1 ? "" : "s"} for "${query}" in ${meta.root}${pathPrefix ? `/${pathPrefix.replaceAll("\\", "/")}` : ""}.`
         const body = hits.flatMap((hit, index) => [
@@ -219,6 +251,7 @@ export function createTools(deps: ToolDeps): ToolDefinition[] {
           "",
         ])
         if (errors.length > 0) body.push(`Warnings: ${errors.join("; ")}`)
+        if (fresh) body.push(fresh)
         // Chat clients have no footer slot and the Desktop app has no status
         // area at all, so the index state travels with the results. The
         // empty-result branch above already reports it in more detail, together
@@ -238,7 +271,7 @@ export function createTools(deps: ToolDeps): ToolDefinition[] {
         )
         return {
           output: [header, "", ...body].join("\n").trim(),
-          metadata: { root: meta.root, results: hits, state: { kilo: meta.kilo, own: meta.own } },
+          metadata: { root: meta.root, results: hits, state: { kilo: meta.kilo, own: meta.own }, freshness: refresh },
         }
       },
     },
@@ -280,6 +313,12 @@ export function createTools(deps: ToolDeps): ToolDefinition[] {
             `Freshness: ${status.freshness.total} files scanned, ${status.freshness.added} new, ${status.freshness.maybeStale} possibly changed, ${status.freshness.deleted} deleted.`,
           )
         }
+        const usage = summarizeSearchStats(await readSearchStats(deps.kv, root))
+        if (usage.calls > 0) {
+          lines.push(
+            `Search usage: ${usage.calls} calls, ${usage.zeroResults} zero-result, ${usage.errors} errors, p50 ${usage.p50Ms.toFixed(0)} ms.`,
+          )
+        }
         // Only when the companion indexer is actually in play: saying
         // "codegraph: not indexed" to someone who never asked for codegraph is
         // noise. Read from the filesystem, so this costs no process.
@@ -290,6 +329,19 @@ export function createTools(deps: ToolDeps): ToolDefinition[] {
         lines.push(`Recommendation: ${status.recommendation}`)
         if (status.warnings.length > 0) lines.push(`Warnings: ${status.warnings.join("; ")}`)
         return { output: lines.join("\n"), metadata: status as unknown as Record<string, unknown> }
+      },
+    },
+    {
+      name: "stats",
+      description: STATS_DESCRIPTION,
+      input: jsonSchema({}),
+      async execute(_input, context) {
+        const root = toolRoot(deps, context)
+        const stats = await readSearchStats(deps.kv, root)
+        return {
+          output: formatSearchStats(root, stats),
+          metadata: stats as unknown as Record<string, unknown>,
+        }
       },
     },
     {
@@ -581,13 +633,19 @@ export function invalidateAutoRefresh(root?: string): void {
   }
 }
 
+export type AutoRefreshOutcome =
+  | { status: "checked"; delta: number; refreshed: boolean }
+  | { status: "skipped"; delta: number }
+  | { status: "throttled" }
+  | { status: "error"; message: string }
+
 async function maybeAutoRefresh(
   root: string,
   deps: ToolDeps,
   settings: IndexingSettings,
   qdrant: Qdrant,
-): Promise<void> {
-  if (!claimAutoRefreshSlot(root)) return
+): Promise<AutoRefreshOutcome> {
+  if (!claimAutoRefreshSlot(root)) return { status: "throttled" }
   try {
     // Cheap pre-check: diff the manifest against a bounded workspace scan.
     const { loadManifest, diffFiles } = await import("./manifest.ts")
@@ -600,7 +658,8 @@ async function maybeAutoRefresh(
     })
     const diff = diffFiles(manifest, scan.files)
     const delta = diff.added.length + diff.maybeStale.length + diff.deleted.length
-    if (delta === 0 || delta > AUTO_REFRESH_MAX_FILES) return
+    if (delta === 0) return { status: "checked", delta, refreshed: false }
+    if (delta > AUTO_REFRESH_MAX_FILES) return { status: "skipped", delta }
     await runIndex(
       { kv: deps.kv, root, settings, qdrant },
       { mode: "refresh", maxFiles: AUTO_REFRESH_MAX_FILES },
@@ -608,9 +667,27 @@ async function maybeAutoRefresh(
     // The refresh just changed the store's points; the search that follows must
     // not answer from metadata read before it.
     invalidateSearchCaches(root)
+    return { status: "checked", delta, refreshed: true }
+  } catch (error) {
+    return { status: "error", message: describeError(error) }
   } finally {
     releaseAutoRefreshSlot(root)
   }
+}
+
+/** One line that tells the model whether the index behind the hits is current. */
+function freshnessLine(outcome: AutoRefreshOutcome | undefined): string | undefined {
+  if (!outcome) return undefined
+  if (outcome.status === "checked" && outcome.refreshed) {
+    return `Freshness: refreshed ${outcome.delta} changed file(s) before this search.`
+  }
+  if (outcome.status === "skipped") {
+    return `Freshness: ${outcome.delta} files changed; too many to refresh inline. Run indexing_refresh for current results.`
+  }
+  if (outcome.status === "error") {
+    return `Freshness: could not check the index (${outcome.message}); results may be stale.`
+  }
+  return undefined
 }
 
 function formatReport(kind: "refresh" | "build", report: {

@@ -188,7 +188,7 @@ function stripJsonc(input) {
 // V2 permissions are an ordered rule list of { action, resource, effect }, not a
 // flat action map. The old `permission` object is the V1 shape and V2 ignores it
 // entirely, so entries written in it never applied.
-const TOOLS = ["indexing_search", "indexing_status", "indexing_config", "indexing_config_set", "indexing_refresh", "indexing_build", "indexing_import"]
+const TOOLS = ["indexing_search", "indexing_status", "indexing_stats", "indexing_config", "indexing_config_set", "indexing_refresh", "indexing_build", "indexing_import"]
 // Everything else only reads. This one writes the settings file, so the host
 // asks the user before it runs instead of taking it on trust.
 const ASK_BEFORE_RUN = new Set(["indexing_config_set"])
