@@ -64,7 +64,7 @@ type Command = {
   id?: string
   title?: string
   palette?: boolean
-  slash?: { name: string; arguments?: boolean }
+  slash?: { name: string; aliases?: string[]; arguments?: boolean }
   bind?: false | string
   enabled?: boolean | (() => boolean)
   run?: (input?: string) => void | false | Promise<void>
@@ -510,6 +510,23 @@ describe("tui plugin", () => {
       harness.toasts.some((toast) => toast.variant === "success" && toast.message.includes("provider = local")),
       "the TUI must confirm the change locally",
     )
+  })
+
+  test("/indexing_build runs a rebuild in the TUI instead of being sent to the model", async () => {
+    const harness = await setupPlugin()
+    const command = harness.getLayer().commands.find((item) => item.id === "opencode.indexing.build")
+    assert.ok(command, "the TUI must expose /indexing-build")
+    assert.equal(command.slash?.name, "indexing-build")
+    assert.deepEqual(command.slash?.aliases, ["indexing_build"])
+    assert.equal(command.slash?.arguments, true)
+
+    await command.run?.("--rebuild")
+    assertCalledWith(harness, "index.build", {
+      rebuild: true,
+      skipImport: false,
+      directory: "D:\\Proyectos",
+    })
+    assert.ok(harness.toasts.some((toast) => toast.message.includes("B")) || harness.toasts.length > 0)
   })
 
   test("page navigation commands are bound but inert while the page is closed", async () => {

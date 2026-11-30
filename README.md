@@ -366,6 +366,20 @@ Registered as a server command and, for the terminal TUI, as a native slash comm
 | `/indexing-config import [source]` | Import vectors from a Kilo source without re-embedding |
 | `/indexing-config help` | List keys and subcommands |
 
+### `/indexing-build`, `/indexing-refresh`, `/indexing-import`, `/indexing-status`
+
+These are native TUI slash commands, so the terminal executes them instead of
+sending the line to the model. The underscore aliases work too:
+`/indexing_build --rebuild`, `/indexing_refresh`, `/indexing_import`, and
+`/indexing_status`.
+
+| Command | Action |
+| --- | --- |
+| `/indexing-build [--rebuild] [--skip-import]` | Build the own index; `--rebuild` drops it first |
+| `/indexing-refresh [--max-files N]` | Incremental refresh |
+| `/indexing-import [source]` | Import a Kilo source without re-embedding |
+| `/indexing-status` | Index state and freshness |
+
 ### `/indexing-search` and `/indexing-stats`
 
 Registered as server commands like `/indexing-config`, so they appear in every

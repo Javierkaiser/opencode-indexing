@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.2] - 2026-11-30
+
+### Added
+
+- **Build, refresh, import and status are native TUI slash commands.**
+  `/indexing-build` (alias `/indexing_build`) accepts `--rebuild` and
+  `--skip-import`; `/indexing-refresh` accepts `--max-files`; `/indexing-import`
+  accepts a source name; `/indexing-status` reports state and freshness. They
+  execute through the server RPC instead of being submitted to the model.
+
 ## [0.15.1] - 2026-11-30
 
 ### Fixed
@@ -972,7 +982,8 @@ First public release.
 - Cross-platform installer (`install.mjs`, plus `install.sh` / `install.ps1`
   wrappers).
 
-[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.15.2
 [0.15.1]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.15.1
 [0.15.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.15.0
 [0.14.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.14.0

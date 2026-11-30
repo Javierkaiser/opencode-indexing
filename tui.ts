@@ -764,7 +764,7 @@ const plugin = {
           description: "Run /indexing-config from the TUI (show, set, test, import)",
           group: "Indexing",
           palette: true,
-          slash: { name: "indexing-config", arguments: true },
+          slash: { name: "indexing-config", aliases: ["indexing_config"], arguments: true },
           bind: false,
           enabled: () => true,
           run: async (input) => {
@@ -811,6 +811,87 @@ const plugin = {
                   reportRun(await rpc()["index.import"]({ source: parsed.source }))
                   return
               }
+            } catch (error) {
+              fail(error)
+            }
+          },
+        },
+        {
+          id: "opencode.indexing.build",
+          title: "Indexing: build",
+          description: "Build or rebuild the own index (/indexing-build --rebuild)",
+          group: "Indexing",
+          palette: true,
+          slash: { name: "indexing-build", aliases: ["indexing_build"], arguments: true },
+          bind: false,
+          enabled: () => true,
+          run: async (input) => {
+            const tokens = (input ?? "").split(/\s+/).filter(Boolean)
+            try {
+              reportRun(
+                await rpc()["index.build"]({
+                  rebuild: tokens.includes("--rebuild") || tokens.includes("-r"),
+                  skipImport: tokens.includes("--skip-import") || tokens.includes("--skipImport"),
+                }),
+              )
+            } catch (error) {
+              fail(error)
+            }
+          },
+        },
+        {
+          id: "opencode.indexing.refresh",
+          title: "Indexing: refresh",
+          description: "Incrementally refresh the own index (/indexing-refresh [--max-files N])",
+          group: "Indexing",
+          palette: true,
+          slash: { name: "indexing-refresh", aliases: ["indexing_refresh"], arguments: true },
+          bind: false,
+          enabled: () => true,
+          run: async (input) => {
+            const tokens = (input ?? "").split(/\s+/).filter(Boolean)
+            const at = tokens.findIndex((token) => token === "--max-files" || token === "--maxFiles")
+            const value = at >= 0 ? Number(tokens[at + 1]) : undefined
+            try {
+              reportRun(await rpc()["index.refresh"]({ maxFiles: Number.isFinite(value) && value! > 0 ? Math.floor(value!) : undefined }))
+            } catch (error) {
+              fail(error)
+            }
+          },
+        },
+        {
+          id: "opencode.indexing.import",
+          title: "Indexing: import",
+          description: "Import a Kilo index (/indexing-import [source])",
+          group: "Indexing",
+          palette: true,
+          slash: { name: "indexing-import", aliases: ["indexing_import"], arguments: true },
+          bind: false,
+          enabled: () => true,
+          run: async (input) => {
+            const source = (input ?? "").trim().split(/\s+/).find((token) => !token.startsWith("--")) || undefined
+            try {
+              reportRun(await rpc()["index.import"]({ source }))
+            } catch (error) {
+              fail(error)
+            }
+          },
+        },
+        {
+          id: "opencode.indexing.status",
+          title: "Indexing: status",
+          description: "Report index state and freshness (/indexing-status)",
+          group: "Indexing",
+          palette: true,
+          slash: { name: "indexing-status", aliases: ["indexing_status"], arguments: true },
+          bind: false,
+          enabled: () => true,
+          run: async (input) => {
+            const checkFreshness = !(input ?? "").split(/\s+/).includes("--no-freshness")
+            try {
+              const status = await rpc()["status.get"]({ checkFreshness })
+              toast(status.summary, "info")
+              if (status.recommendation) toast(status.recommendation, "info")
             } catch (error) {
               fail(error)
             }
