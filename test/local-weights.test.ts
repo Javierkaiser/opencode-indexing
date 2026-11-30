@@ -105,5 +105,9 @@ test("local model catalog: every entry has a source and a positive dimension", (
   }
   assert.equal(localModelSpec("potion-base-8M-128d")?.dimension, 128)
   assert.equal(localModelSpec("potion-multilingual-128M")?.dimension, 256)
+  assert.equal(localModelSpec("blink-multilingual-64M")?.dimension, 256)
+  assert.equal(localModelSpec("blink-code-16M")?.dimension, 256)
   assert.equal(localModelSpec("nope"), undefined)
+  assert.equal(localModelSpec("blink-multilingual-64M")?.source.kind, "weights")
+  assert.equal(localModelSpec("blink-code-16M")?.source.kind, "weights")
 })

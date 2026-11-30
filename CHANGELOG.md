@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-11-30
+
+### Added
+
+- **Two Blink static models for the `local` provider.** `blink-multilingual-64M`
+  is 256d, MIT, covers 100+ languages and is both smaller and stronger than
+  `potion-multilingual-128M` (MMTEB retrieval 47.52 vs 41.22; download 256 MB
+  instead of 512 MB). `blink-code-16M` is the code-specific option: 16M
+  parameters, 256d, MIT, with published gains on TypeScript and other unseen
+  languages. Both use the existing downloaded-weights path, so there is no
+  Ollama, ONNX runtime or server.
+
+### Changed
+
+- **The local benchmark no longer scores the label file as a hit.** The runner
+  excludes `bench/` from the grep corpus, parses result blocks instead of every
+  path-like line, and reports a clean local-model comparison. In the 30-query
+  development check, `blink-multilingual-64M` leads (`Hit@10` 63.3%, MRR 0.246,
+  nDCG@10 0.334) over `blink-code-16M` (56.7%, 0.239, 0.315), grep (56.7%,
+  0.213, 0.298) and `potion-multilingual-128M` (53.3%, 0.189, 0.263).
+
 ## [0.14.0] - 2026-11-30
 
 ### Changed
@@ -937,7 +958,8 @@ First public release.
 - Cross-platform installer (`install.mjs`, plus `install.sh` / `install.ps1`
   wrappers).
 
-[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/Javierkaiser/opencode-indexing/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.15.0
 [0.14.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.14.0
 [0.13.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.13.0
 [0.12.0]: https://github.com/Javierkaiser/opencode-indexing/releases/tag/v0.12.0

@@ -77,6 +77,12 @@ because it maps the anonymous labels to real paths. Create it as:
 `queries` is optional: without it, questions are derived from the project's own
 git history instead.
 
+The runner excludes `bench/` from the grep corpus and skips `bench/` result
+blocks. Without that, `bench/queries.json` contains the question text and every
+query gets a free hit on the label file instead of on the code it asks about.
+The plugin index still has to be built from a corpus without `bench/`; the local
+model check uses a temporary copy for exactly that reason.
+
 ## Performance
 
 Retrieval quality is one axis; indexing throughput is another. This one needs no

@@ -54,6 +54,8 @@ describe("registry", () => {
     assert.equal(getModelDimension("openai", "text-embedding-3-small"), 1536)
     assert.equal(getModelDimension("openai", "text-embedding-3-large"), 3072)
     assert.equal(getModelDimension("ollama", "nomic-embed-text"), 768)
+    assert.equal(getModelDimension("local", "blink-multilingual-64M"), 256)
+    assert.equal(getModelDimension("local", "blink-code-16M"), 256)
     assert.equal(getModelScoreThreshold("mistral", "codestral-embed-2505"), 0.35)
     assert.equal(getModelScoreThreshold("openai", "text-embedding-3-small"), 0.4)
     assert.equal(getModelQueryPrefix("ollama", "nomic-embed-text"), "search_query: ")

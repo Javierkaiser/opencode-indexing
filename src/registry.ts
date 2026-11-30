@@ -91,6 +91,28 @@ const profiles: Partial<Record<EmbedderProvider, Record<string, ModelProfile>>> 
       normalized: true,
       kiloMirror: false,
     },
+    // Newer static generation: 256d, MIT, 100+ languages. The model card has
+    // retrieval at 47.52 on MMTEB against 41.22 for potion-multilingual, at
+    // half the weight file size.
+    "blink-multilingual-64M": {
+      dimension: 256,
+      scoreThreshold: 0.3,
+      maxInputTokens: 8192,
+      maxBatchItems: 64,
+      normalized: true,
+      kiloMirror: false,
+    },
+    // Code-specific static model: 16M parameters, 256d, MIT. English queries,
+    // six training languages, but it generalizes to TypeScript and other unseen
+    // languages in the published CodeEditSearch results.
+    "blink-code-16M": {
+      dimension: 256,
+      scoreThreshold: 0.3,
+      maxInputTokens: 8192,
+      maxBatchItems: 64,
+      normalized: true,
+      kiloMirror: false,
+    },
   },
   // Kilo's registry also lists `bedrock` and `vercel-ai-gateway`. Both are
   // deliberately absent: bedrock needs SigV4 request signing, and neither is a

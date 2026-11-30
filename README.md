@@ -488,7 +488,7 @@ first use. See the next section for how far each one has actually been tested.
 
 | Provider | Default model | Also in the catalog | Input ceiling |
 | --- | --- | --- | --- |
-| `local` | `potion-base-8M-128d` | `potion-multilingual-128M` | 512 |
+| `local` | `potion-base-8M-128d` | `potion-multilingual-128M`, **`blink-multilingual-64M`**, **`blink-code-16M`** | 512 – 8,192 |
 | `mistral` | `codestral-embed-2505` | `codestral-embed`, `mistral-embed` | 8,192 |
 | `openai` | `text-embedding-3-small` | `text-embedding-3-large`, `text-embedding-ada-002` | 8,192 |
 | `voyage` | `voyage-code-3` | **`voyage-code-4`**, `voyage-4`, `voyage-4-large`, `voyage-4-lite`, `voyage-3-lite` | **32,000** |
@@ -535,37 +535,37 @@ longer import.
 
 #### Local embeddings (no key, no network)
 
-Two static models, and neither runs a neural network: Model2Vec keeps one vector
-per token and averages them, so embedding a chunk is a lookup plus a mean — about
-0.2 ms of CPU — with no ONNX runtime and no service.
+Four static models, none of which runs a neural network: Model2Vec keeps one
+vector per token and averages them, so embedding a chunk is a lookup plus a mean
+— about 0.2 ms of CPU — with no ONNX runtime and no service.
 
 | Model id | Dim | Where it lives | Cost while loaded | Languages |
 | --- | --- | --- | --- | --- |
 | `potion-base-8M-128d` | 128 | bundled (~2 MB) | ~40 MB | English |
 | `potion-multilingual-128M` | 256 | downloaded once (512 MB fp32 → 123 MB int8) | ~500 MB, released 5 min after the last use | 101 |
+| `blink-multilingual-64M` | 256 | downloaded once (256 MB fp32 → ~64 MB int8) | ~100 MB, released after the idle timeout | 100+ |
+| `blink-code-16M` | 256 | downloaded once (64 MB fp32 → ~16 MB int8) | ~30 MB, released after the idle timeout | English code queries; six training languages |
 
-`potion-base-8M-128d` is the default when no cloud credential is configured, so a
-fresh install indexes offline with no setup. `potion-multilingual-128M` is for
-non-English queries or corpora; it is opt-in by model id because the first use
-downloads the weights and quantizes them.
+`potion-base-8M-128d` remains the zero-download default. `blink-multilingual-64M`
+is the better quality local choice: same 256 dimensions, about half the weight
+file, and a newer multilingual static model. `blink-code-16M` is the code-focused
+option; its published benchmarks include TypeScript even though it was not
+trained on it.
 
-Measured on this repository with `bench/run.mjs`:
+A local-model check on this repository (30 labeled queries, a clean copy without
+`bench/`, 125 files / 5,485 chunks, `bench/run.mjs`):
 
-| Queries | Model | Hit@10 | Recall@10 | MRR | nDCG@10 |
+| Strategy | Hit@10 | MRR | nDCG@10 | MRR English (25) | MRR Spanish (5) |
 | --- | --- | --- | --- | --- | --- |
-| English (25) | `local` English, 128d | 100% | 100% | 0.490 | 0.625 |
-| English (25) | `local` multilingual, 256d | 100% | 100% | 0.404 | 0.555 |
-| English (25) | `mistral` codestral, 1536d | 100% | 100% | 0.518 | 0.643 |
-| Spanish (5, mixed) | `local` English, 128d | 100% | 100% | 0.500 | 0.631 |
-| Spanish (5, mixed) | `local` multilingual, 256d | 100% | 100% | 0.433 | 0.579 |
+| Word matching (grep) | 56.7% | 0.213 | 0.298 | — | — |
+| `potion-multilingual-128M` | 53.3% | 0.189 | 0.263 | 0.220 | 0.033 |
+| `blink-code-16M` | 56.7% | 0.239 | 0.315 | 0.267 | 0.100 |
+| `blink-multilingual-64M` | **63.3%** | **0.246** | **0.334** | **0.277** | 0.090 |
 
-The multilingual model does bridge languages — cosine 0.69–0.77 between a Spanish
-question and its English translation, against 0.25 for unrelated text — but on a
-corpus of English code the English model still ranks better on both sets. Reach
-for the multilingual id when the repository itself carries other languages in
-prose or comments; on an English-only codebase the smaller model is both faster
-and more accurate. A full rebuild takes ~6 s (English) or ~12 s (multilingual,
-warm cache) instead of ~2 min through Mistral.
+This is a development check, not the multi-codebase report in [`bench/results.md`](./bench/results.md);
+labels are best-effort and the corpus is one repository. It shows why the
+zero-download default stays `potion-base-8M-128d`: the blink downloads are worth
+it for retrieval quality, but they are not free setup.
 
 #### Getting an API key (Mistral)
 

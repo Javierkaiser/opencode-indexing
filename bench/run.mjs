@@ -33,8 +33,17 @@ const k = Number(flag("k", 10))
 const strategies = flag("strategy", "grep").split(",").map((s) => s.trim()).filter(Boolean)
 const setFile = path.resolve(flag("queries", path.join(HERE, "queries.json")))
 const outFile = path.resolve(flag("out", path.join(HERE, "results.md")))
+if (strategies.includes("plugin") && setFile.startsWith(repo + path.sep)) {
+  // The parser skips bench/ blocks, but an index built from the same root can
+  // still contain the label file and dilute the top 10. Warn instead of
+  // silently producing a flattering number.
+  console.error(`warning: query file ${setFile} is inside the corpus ${repo}; build the index from a copy without it`)
+}
 
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".lancedb", ".codegraph", "docs"])
+// `bench` contains the labeled query file itself. Indexing or grepping it would
+// put the question next to the answer and manufacture a perfect (or always
+// second-place) hit for every query.
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".lancedb", ".codegraph", "docs", "bench"])
 const TEXT_EXT = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".md", ".sh", ".ps1", ".yml", ".yaml", ".txt"])
 const SKIP_FILE = [/\.(png|jpe?g|gif|ico|pdf|wasm|zip|tgz|lock)$/i, /package-lock\.json$/]
 const STOP = new Set(["the", "a", "an", "of", "to", "and", "or", "for", "in", "on", "with", "how", "where", "what", "which", "is", "are", "do", "does", "we", "it", "that", "this", "from", "into", "used", "use", "when", "by", "be", "before", "them", "they", "their", "its"])
@@ -90,11 +99,21 @@ function pluginRanked(query, limit) {
     if (!out.trim()) throw new Error(`plugin command failed: ${error.message}`)
   }
   const ranked = []
-  for (const line of out.split(/\r?\n/)) {
-    for (const m of line.matchAll(/[\w./\\-]+\.\w{1,6}/g)) {
-      const cand = m[0].replaceAll("\\", "/")
-      if (!ranked.includes(cand) && fs.existsSync(path.join(repo, cand))) ranked.push(cand)
+  const lines = out.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    // Result blocks are `N. [source] path:start-end (score)` followed by the
+    // chunk body. Parse the header and skip a whole bench/ block: its body may
+    // contain the expected file paths from queries.json and would otherwise be
+    // counted as a hit for every query.
+    const header = /^\d+\.\s+\[(?:own|kilo)\]\s+(.+?):\d+-\d+\s+\(score/.exec(lines[index])
+    if (!header) continue
+    const cand = header[1].replaceAll("\\", "/")
+    let end = index + 1
+    while (end < lines.length && lines[end].trim() !== "" && !/^\d+\.\s+\[(?:own|kilo)\]/.test(lines[end])) end += 1
+    if (!cand.startsWith("bench/") && !ranked.includes(cand) && fs.existsSync(path.join(repo, cand))) {
+      ranked.push(cand)
     }
+    index = end - 1
   }
   return ranked.slice(0, limit)
 }
